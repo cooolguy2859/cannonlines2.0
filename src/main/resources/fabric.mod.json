@@ -3,7 +3,7 @@
   "id": "cannonlines",
   "version": "${version}",
   "name": "Cannon Lines",
-  "description": "Client-side slime particle trails, enemy marking, distance pings, and auto reconnect.",
+  "description": "Client-side cannon particle trails, enemy marking, distance pings, party pings, and reconnect tools.",
   "environment": "client",
   "entrypoints": {
     "client": [
@@ -14,9 +14,9 @@
     ]
   },
   "depends": {
-    "fabricloader": ">=0.18.1",
-    "minecraft": "~1.21.11",
-    "java": ">=21",
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.3",
+    "java": ">=25",
     "fabric-api": "*"
   },
   "mixins": [
