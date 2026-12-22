@@ -1,0 +1,37 @@
+name: Build CannonLines 2.0 for Minecraft 26.3
+
+on:
+  push:
+    branches: [mc-26.3]
+  pull_request:
+    branches: [mc-26.3]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.1'
+      - name: Migrate 1.21.11 Yarn sources to official Minecraft names
+        run: |
+          cp migration/1.21.11/build.gradle build.gradle
+          cp migration/1.21.11/gradle.properties gradle.properties
+          gradle migrateMappings --mappings "net.minecraft:mappings:1.21.11" --overrideInputsIHaveABackup --no-daemon
+          git checkout HEAD -- build.gradle gradle.properties
+      - name: Build Minecraft 26.3 mod
+        run: gradle build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cannonlines-2x-26.3
+          path: build/libs/*.jar
+          if-no-files-found: error
