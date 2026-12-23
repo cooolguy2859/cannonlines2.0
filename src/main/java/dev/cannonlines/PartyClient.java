@@ -1,5 +1,10 @@
 package dev.cannonlines;
 
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -19,10 +24,6 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
 
 final class PartyClient {
     private static final String API = "https://cannonlines-party.firewolfjm10.workers.dev";
@@ -47,10 +48,10 @@ final class PartyClient {
         }
     }
 
-    void join(String code, MinecraftClient client) {
+    void join(String code, Minecraft client) {
         String clean = code == null ? "" : code.trim();
         if (!clean.matches("[A-Za-z0-9_-]{3,24}")) {
-            client.player.sendMessage(Text.literal("Party code must be 3-24 letters, numbers, _ or -."), false);
+            client.player.sendSystemMessage(Component.literal("Party code must be 3-24 letters, numbers, _ or -."));
             return;
         }
         partyCode = clean;
@@ -65,28 +66,28 @@ final class PartyClient {
         ticksSincePoll = 20;
     }
 
-    void leave(MinecraftClient client) {
+    void leave(Minecraft client) {
         partyCode = null;
         pings.clear();
         seenPings.clear();
         try { Files.deleteIfExists(configFile); } catch (IOException ignored) {}
-        if (client.player != null) client.player.sendMessage(Text.literal("Left the CannonLines party."), false);
+        if (client.player != null) client.player.sendSystemMessage(Component.literal("Left the CannonLines party."));
     }
 
     String status() {
         return partyCode == null ? "not in a party" : "connected to " + partyCode;
     }
 
-    void sendPing(MinecraftClient client, Vec3d position) {
-        if (partyCode == null || client.player == null || client.world == null) return;
+    void sendPing(Minecraft client, Vec3 position) {
+        if (partyCode == null || client.player == null || client.level == null) return;
         String body = "{\"player\":" + quote(client.player.getName().getString())
-            + ",\"dimension\":" + quote(client.world.getRegistryKey().getValue().toString())
+            + ",\"dimension\":" + quote(client.level.dimension().identifier().toString())
             + ",\"x\":" + position.x + ",\"y\":" + position.y + ",\"z\":" + position.z + "}";
         post("/party/ping", body, client, null);
     }
 
-    void tick(MinecraftClient client) {
-        if (partyCode == null || client.player == null || client.world == null) return;
+    void tick(Minecraft client) {
+        if (partyCode == null || client.player == null || client.level == null) return;
         String currentServer = serverKey(client);
         if (!currentServer.equals(lastServerKey)) {
             lastServerKey = currentServer;
@@ -98,21 +99,21 @@ final class PartyClient {
             poll(client);
         }
         long now = System.currentTimeMillis();
-        String dimension = client.world.getRegistryKey().getValue().toString();
+        String dimension = client.level.dimension().identifier().toString();
         for (SharedPing ping : pings.values()) {
             if (now - ping.createdAt > PING_LIFETIME_MS) {
                 pings.remove(ping.id);
                 continue;
             }
             if (!ping.dimension.equals(dimension) || ping.player.equalsIgnoreCase(client.player.getName().getString())) continue;
-            if (client.world.getTime() % 3 == 0) {
-                client.particleManager.addParticle(ParticleTypes.HAPPY_VILLAGER, ping.x, ping.y + 0.15, ping.z, 0.0, 0.025, 0.0);
-                client.particleManager.addParticle(ParticleTypes.END_ROD, ping.x, ping.y + 0.45, ping.z, 0.0, 0.015, 0.0);
+            if (client.level.getGameTime() % 3 == 0) {
+                client.particleEngine.createParticle(ParticleTypes.HAPPY_VILLAGER, ping.x, ping.y + 0.15, ping.z, 0.0, 0.025, 0.0);
+                client.particleEngine.createParticle(ParticleTypes.END_ROD, ping.x, ping.y + 0.45, ping.z, 0.0, 0.015, 0.0);
             }
         }
     }
 
-    private void poll(MinecraftClient client) {
+    private void poll(Minecraft client) {
         if (!polling.compareAndSet(false, true)) return;
         String ownName = client.player.getName().getString();
         String url = endpoint("/party/state");
@@ -135,8 +136,7 @@ final class PartyClient {
                         pings.put(id, ping);
                         if (seenPings.add(id) && !ping.player.equalsIgnoreCase(ownName)) {
                             client.execute(() -> {
-                                if (client.player != null) client.player.sendMessage(
-                                    Text.literal(ping.player + " placed a party ping."), true);
+                                if (client.player != null) client.player.sendOverlayMessage(Component.literal(ping.player + " placed a party ping."));
                             });
                         }
                     }
@@ -147,7 +147,7 @@ final class PartyClient {
         });
     }
 
-    private void post(String path, String body, MinecraftClient client, String successMessage) {
+    private void post(String path, String body, Minecraft client, String successMessage) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint(path)))
             .timeout(Duration.ofSeconds(5))
             .header("Content-Type", "application/json")
@@ -158,9 +158,9 @@ final class PartyClient {
                 client.execute(() -> {
                     if (client.player == null) return;
                     if (error == null && response != null && response.statusCode() >= 200 && response.statusCode() < 300) {
-                        client.player.sendMessage(Text.literal(successMessage), false);
+                        client.player.sendSystemMessage(Component.literal(successMessage));
                     } else {
-                        client.player.sendMessage(Text.literal("Party connection failed. Check your internet and try again."), false);
+                        client.player.sendSystemMessage(Component.literal("Party connection failed. Check your internet and try again."));
                     }
                 });
             }
@@ -168,14 +168,14 @@ final class PartyClient {
     }
 
     private String endpoint(String path) {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         return API + path + "?code=" + encode(partyCode) + "&server=" + encode(serverKey(client));
     }
 
-    private String serverKey(MinecraftClient client) {
-        return client.getCurrentServerEntry() == null
+    private String serverKey(Minecraft client) {
+        return client.getCurrentServer() == null
             ? "singleplayer"
-            : client.getCurrentServerEntry().address.toLowerCase();
+            : client.getCurrentServer().ip.toLowerCase();
     }
 
     private static String encode(String value) {

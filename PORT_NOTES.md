@@ -1,0 +1,28 @@
+# CannonLines 2.0: Minecraft 26.3 port
+
+**Status: build result is shown by the "Build CannonLines" workflow. Not tested in game.**
+
+## Build
+Push to a branch on GitHub (the "Build CannonLines" workflow runs and uploads the JAR),
+or run `gradle build` with JDK 25 and Gradle 9.9 after placing the Ping Wheel JAR at
+`src/main/resources/META-INF/jars/Ping-Wheel-1.13.1-fabric-26.3.jar`.
+
+## Changed
+- Yarn names replaced with Mojang names; Java 25; 26.3 Gradle settings.
+- Both mixins listed in cannonlines.mixins.json: the glow mixin (ported) and a new
+  DisconnectedScreen accessor. The old code looked up a private field by name, which
+  I expect failed outside development, so network drops were never retried.
+- Right Shift now opens the Auto-Reconnect menu (the README promised it; no key was registered).
+- Display name "Cannon Lines" -> "CannonLines". Mod ID unchanged.
+- Ping Wheel bundled as a nested JAR.
+
+## Not in the 2.0 source (so not added)
+Raid TNT detection, trajectory visuals, HUD editors, a Control Center screen.
+`/cannon guide`, `/cannon turnon hp`, `/enemyhud` and `/cannon reach` only store a value;
+nothing draws or reads it.
+
+## Check in game
+Slime trail, J highlight, key 1 ping, party join/ping with two players, /clafk,
+reconnect after pulling the network, Right Shift menu, Ping Wheel.
+
+`cannonlines-source/` is the old prototype, is not part of the build and was not changed.

@@ -1,15 +1,16 @@
 package dev.cannonlines;
 
-import java.lang.reflect.Field;
+import dev.cannonlines.mixin.DisconnectedScreenAccessor;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.network.chat.Component;
+
 import java.util.Locale;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.DisconnectedScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.multiplayer.ConnectScreen;
-import net.minecraft.client.network.ServerAddress;
-import net.minecraft.client.network.ServerInfo;
-import net.minecraft.network.DisconnectionInfo;
-import net.minecraft.text.Text;
 
 /**
  * Reconnects after transient network failures only.
@@ -22,7 +23,7 @@ public final class AutoReconnectManager {
     private static final int JOIN_COMMAND_DELAY_TICKS = 40;
 
     private boolean enabled;
-    private ServerInfo lastServer;
+    private ServerData lastServer;
     private boolean connectionWasLost;
     private boolean connectInProgress;
     private int connectAttemptTicks;
@@ -47,23 +48,23 @@ public final class AutoReconnectManager {
         return attempts;
     }
 
-    public void toggle(MinecraftClient client) {
+    public void toggle(Minecraft client) {
         if (enabled) {
             disable();
             if (client.player != null) {
-                client.player.sendMessage(Text.literal("CannonLines Auto-Reconnect: OFF"), true);
+                client.player.sendOverlayMessage(Component.literal("CannonLines Auto-Reconnect: OFF"));
             }
             return;
         }
 
-        ServerInfo current = client.getCurrentServerEntry();
+        ServerData current = client.getCurrentServer();
         if (current != null) {
             lastServer = current;
         }
         if (lastServer == null) {
             status = "Join a multiplayer server first";
             if (client.player != null) {
-                client.player.sendMessage(Text.literal("Auto-Reconnect: join a server first so CannonLines can save it."), false);
+                client.player.sendSystemMessage(Component.literal("Auto-Reconnect: join a server first so CannonLines can save it."));
             }
             return;
         }
@@ -75,9 +76,9 @@ public final class AutoReconnectManager {
         connectInProgress = false;
         joinCommandDelay = -1;
         status = "Enabled";
-        if (client.player != null && client.player.networkHandler != null) {
-            client.player.networkHandler.sendChatCommand("joinlifesteal");
-            client.player.sendMessage(Text.literal("Auto-Reconnect: ON • sent /joinlifesteal"), true);
+        if (client.player != null && client.player.connection != null) {
+            client.player.connection.sendCommand("joinlifesteal");
+            client.player.sendOverlayMessage(Component.literal("Auto-Reconnect: ON • sent /joinlifesteal"));
         }
     }
 
@@ -91,9 +92,9 @@ public final class AutoReconnectManager {
         status = "Disabled";
     }
 
-    public void tick(MinecraftClient client) {
-        if (client.player != null && client.world != null) {
-            ServerInfo current = client.getCurrentServerEntry();
+    public void tick(Minecraft client) {
+        if (client.player != null && client.level != null) {
+            ServerData current = client.getCurrentServer();
             if (current != null) {
                 lastServer = current;
             }
@@ -107,16 +108,16 @@ public final class AutoReconnectManager {
             }
 
             if (joinCommandDelay >= 0) {
-                if (joinCommandDelay-- == 0 && enabled && client.player.networkHandler != null) {
-                    client.player.networkHandler.sendChatCommand("joinlifesteal");
+                if (joinCommandDelay-- == 0 && enabled && client.player.connection != null) {
+                    client.player.connection.sendCommand("joinlifesteal");
                     status = "Connected • sent /joinlifesteal";
-                    client.player.sendMessage(Text.literal("CannonLines: sent /joinlifesteal after reconnecting."), true);
+                    client.player.sendOverlayMessage(Component.literal("CannonLines: sent /joinlifesteal after reconnecting."));
                 }
             }
             return;
         }
 
-        if (!enabled || lastServer == null || !(client.currentScreen instanceof DisconnectedScreen disconnectedScreen)) {
+        if (!enabled || lastServer == null || !(client.gui.screen() instanceof DisconnectedScreen disconnectedScreen)) {
             return;
         }
 
@@ -158,15 +159,13 @@ public final class AutoReconnectManager {
         connectInProgress = true;
         connectAttemptTicks = 0;
         status = "Reconnecting • attempt " + attempts + "/" + MAX_ATTEMPTS;
-        Screen parent = client.currentScreen;
-        ConnectScreen.connect(parent, client, ServerAddress.parse(lastServer.address), lastServer, false, null);
+        Screen parent = client.gui.screen();
+        ConnectScreen.startConnecting(parent, client, ServerAddress.parseString(lastServer.ip), lastServer, false, null);
     }
 
     private boolean isTransientNetworkFailure(DisconnectedScreen screen) {
         try {
-            Field infoField = DisconnectedScreen.class.getDeclaredField("info");
-            infoField.setAccessible(true);
-            DisconnectionInfo info = (DisconnectionInfo) infoField.get(screen);
+            DisconnectionDetails info = ((DisconnectedScreenAccessor) screen).cannonlines$getDetails();
             String reason = info.reason().getString().toLowerCase(Locale.ROOT);
             return reason.contains("timed out")
                 || reason.contains("timeout")
@@ -181,7 +180,7 @@ public final class AutoReconnectManager {
                 || reason.contains("network is unreachable")
                 || reason.contains("no route to host")
                 || reason.contains("failed to connect");
-        } catch (ReflectiveOperationException | RuntimeException exception) {
+        } catch (RuntimeException exception) {
             // If the disconnect reason cannot be read safely, do not retry it.
             return false;
         }

@@ -1,6 +1,6 @@
 # CannonLines
 
-Minecraft 1.21.11 • Fabric • Java 21 runtime
+Minecraft 26.3 • Fabric • Java 25 (port not yet compiled)
 
 CannonLines renders a client-side `END_ROD` particle trail behind nearby slime cannon entities. Use `/cannonlines` to toggle the trail.
 
@@ -31,7 +31,7 @@ Everyone who should see the pings must have the compatible CannonLines version i
 
 ## Enemy Highlight
 
-- Default key: `H` (change it in Options → Controls → Key Binds).
+- Default key: `J` (change it in Options → Controls → Key Binds).
 - Aim directly at another player and press the key to mark them.
 - The marked player gets a glowing-style outline intended to be visible through blocks.
 - Aim at the same player and press again to unmark them.
@@ -52,4 +52,4 @@ The 64-block trail is emitted in four staggered passes, with wider particle spac
 
 ## Build
 
-The mod targets Java 21 bytecode. Build with Java 25 installed because the selected Fabric Loom version requires Java 25 to run.
+The mod targets Java 25. Build with Java 25 and Gradle 9.9.

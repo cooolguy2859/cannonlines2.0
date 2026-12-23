@@ -1,5 +1,24 @@
 package dev.cannonlines;
 
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.cubemob.Slime;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.UUID;
@@ -9,25 +28,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.io.IOException;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.entity.mob.SlimeEntity;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.text.Text;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.EntityHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
-import org.lwjgl.glfw.GLFW;
 
 public final class CannonLinesClient implements ClientModInitializer {
     private boolean enabled = true;
@@ -47,11 +47,12 @@ public final class CannonLinesClient implements ClientModInitializer {
 
     private static final int PING_LIFETIME_TICKS = 200;
     private static final double PING_RAYCAST_DISTANCE = 128.0;
-    private KeyBinding pingKey;
-    private Vec3d pingPosition;
+    private KeyMapping pingKey;
+    private KeyMapping autoReconnectMenuKey;
+    private Vec3 pingPosition;
     private int pingTicksRemaining;
 
-    private KeyBinding markEnemyKey;
+    private KeyMapping markEnemyKey;
     private final PartyClient partyClient = new PartyClient();
     private final AutoReconnectManager autoReconnect = new AutoReconnectManager();
     private static volatile UUID markedPlayerId;
@@ -61,11 +62,15 @@ public final class CannonLinesClient implements ClientModInitializer {
     public void onInitializeClient() {
         enemyFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("cannonlines-enemies.txt");
         loadEnemyNames();
-        pingKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.cannonlines.distance_ping", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_1, KeyBinding.Category.MISC
+        pingKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cannonlines.distance_ping", InputConstants.Type.KEYBOARD, InputConstants.KEY_1, KeyMapping.Category.MISC
         ));
-        markEnemyKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-            "key.cannonlines.mark_enemy", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_J, KeyBinding.Category.MISC
+        markEnemyKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cannonlines.mark_enemy", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, KeyMapping.Category.MISC
+        ));
+
+        autoReconnectMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.cannonlines.auto_reconnect_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, KeyMapping.Category.MISC
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
@@ -74,86 +79,86 @@ public final class CannonLinesClient implements ClientModInitializer {
         ClientSendMessageEvents.ALLOW_COMMAND.register(command -> {
             String normalized = command.startsWith("/") ? command.substring(1) : command;
             if (normalized.trim().equalsIgnoreCase("cannon afk")) {
-                autoReconnect.toggle(MinecraftClient.getInstance());
+                autoReconnect.toggle(Minecraft.getInstance());
                 return false;
             }
             return true;
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(ClientCommandManager.literal("cannonlines").executes(context -> {
+            dispatcher.register(ClientCommands.literal("cannonlines").executes(context -> {
                 enabled = !enabled;
-                context.getSource().sendFeedback(Text.literal("CannonLines: " + (enabled ? "ON" : "OFF")));
+                context.getSource().sendFeedback(Component.literal("CannonLines: " + (enabled ? "ON" : "OFF")));
                 return Command.SINGLE_SUCCESS;
             }));
 
-            dispatcher.register(ClientCommandManager.literal("enemy")
-                .then(ClientCommandManager.literal("add").then(ClientCommandManager.argument("player", StringArgumentType.word())
+            dispatcher.register(ClientCommands.literal("enemy")
+                .then(ClientCommands.literal("add").then(ClientCommands.argument("player", StringArgumentType.word())
                     .executes(ctx -> { String name = StringArgumentType.getString(ctx, "player");
-                        if (enemyNames.add(name.toLowerCase(java.util.Locale.ROOT))) { saveEnemyNames(); ctx.getSource().sendFeedback(Text.literal("Added " + name + " to your enemy list.")); }
-                        else ctx.getSource().sendFeedback(Text.literal(name + " is already on your enemy list."));
+                        if (enemyNames.add(name.toLowerCase(java.util.Locale.ROOT))) { saveEnemyNames(); ctx.getSource().sendFeedback(Component.literal("Added " + name + " to your enemy list.")); }
+                        else ctx.getSource().sendFeedback(Component.literal(name + " is already on your enemy list."));
                         return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommandManager.literal("remove").then(ClientCommandManager.argument("player", StringArgumentType.word())
+                .then(ClientCommands.literal("remove").then(ClientCommands.argument("player", StringArgumentType.word())
                     .executes(ctx -> { String name = StringArgumentType.getString(ctx, "player");
-                        if (enemyNames.remove(name.toLowerCase(java.util.Locale.ROOT))) { saveEnemyNames(); ctx.getSource().sendFeedback(Text.literal("Removed " + name + " from your enemy list.")); }
-                        else ctx.getSource().sendFeedback(Text.literal(name + " wasn't on your enemy list."));
+                        if (enemyNames.remove(name.toLowerCase(java.util.Locale.ROOT))) { saveEnemyNames(); ctx.getSource().sendFeedback(Component.literal("Removed " + name + " from your enemy list.")); }
+                        else ctx.getSource().sendFeedback(Component.literal(name + " wasn't on your enemy list."));
                         return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommandManager.literal("list").executes(ctx -> {
-                    ctx.getSource().sendFeedback(Text.literal(enemyNames.isEmpty() ? "Your enemy list is empty. Use /enemy add <player>." : "Enemies: " + String.join(", ", enemyNames)));
+                .then(ClientCommands.literal("list").executes(ctx -> {
+                    ctx.getSource().sendFeedback(Component.literal(enemyNames.isEmpty() ? "Your enemy list is empty. Use /enemy add <player>." : "Enemies: " + String.join(", ", enemyNames)));
                     return Command.SINGLE_SUCCESS; })));
-            dispatcher.register(ClientCommandManager.literal("enemyhud")
-                .then(ClientCommandManager.literal("on").executes(ctx -> { enemyHudEnabled = true; ctx.getSource().sendFeedback(Text.literal("Enemy list HUD: ON")); return Command.SINGLE_SUCCESS; }))
-                .then(ClientCommandManager.literal("off").executes(ctx -> { enemyHudEnabled = false; ctx.getSource().sendFeedback(Text.literal("Enemy list HUD: OFF")); return Command.SINGLE_SUCCESS; })));
-            dispatcher.register(ClientCommandManager.literal("nether")
-                .then(ClientCommandManager.argument("x", StringArgumentType.word()).then(ClientCommandManager.argument("z", StringArgumentType.word())
+            dispatcher.register(ClientCommands.literal("enemyhud")
+                .then(ClientCommands.literal("on").executes(ctx -> { enemyHudEnabled = true; ctx.getSource().sendFeedback(Component.literal("Enemy list HUD: ON")); return Command.SINGLE_SUCCESS; }))
+                .then(ClientCommands.literal("off").executes(ctx -> { enemyHudEnabled = false; ctx.getSource().sendFeedback(Component.literal("Enemy list HUD: OFF")); return Command.SINGLE_SUCCESS; })));
+            dispatcher.register(ClientCommands.literal("nether")
+                .then(ClientCommands.argument("x", StringArgumentType.word()).then(ClientCommands.argument("z", StringArgumentType.word())
                     .executes(ctx -> { int x = parseCoordinate(StringArgumentType.getString(ctx,"x")); int z = parseCoordinate(StringArgumentType.getString(ctx,"z"));
-                        ctx.getSource().sendFeedback(Text.literal("Nether coordinates: X " + Math.floorDiv(x, 8) + ", Z " + Math.floorDiv(z, 8)));
+                        ctx.getSource().sendFeedback(Component.literal("Nether coordinates: X " + Math.floorDiv(x, 8) + ", Z " + Math.floorDiv(z, 8)));
                         return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommandManager.literal("overworld").then(ClientCommandManager.argument("x", StringArgumentType.word()).then(ClientCommandManager.argument("z", StringArgumentType.word())
+                .then(ClientCommands.literal("overworld").then(ClientCommands.argument("x", StringArgumentType.word()).then(ClientCommands.argument("z", StringArgumentType.word())
                     .executes(ctx -> { int x = parseCoordinate(StringArgumentType.getString(ctx,"x")); int z = parseCoordinate(StringArgumentType.getString(ctx,"z"));
-                        ctx.getSource().sendFeedback(Text.literal("Overworld coordinates: X " + (x * 8) + ", Z " + (z * 8)));
+                        ctx.getSource().sendFeedback(Component.literal("Overworld coordinates: X " + (x * 8) + ", Z " + (z * 8)));
                         return Command.SINGLE_SUCCESS; })))));
-            dispatcher.register(ClientCommandManager.literal("canon").then(ClientCommandManager.literal("dev").executes(ctx -> {
-                ctx.getSource().sendFeedback(Text.literal("Cannon Dev is active. Minecraft 1.21.11 | Development build."));
+            dispatcher.register(ClientCommands.literal("canon").then(ClientCommands.literal("dev").executes(ctx -> {
+                ctx.getSource().sendFeedback(Component.literal("Cannon Dev is active. Minecraft 26.3 | Development build."));
                 return Command.SINGLE_SUCCESS; })));
-            dispatcher.register(ClientCommandManager.literal("cannon")
-                .then(ClientCommandManager.literal("afk").executes(ctx -> {
-                    autoReconnect.toggle(MinecraftClient.getInstance());
+            dispatcher.register(ClientCommands.literal("cannon")
+                .then(ClientCommands.literal("afk").executes(ctx -> {
+                    autoReconnect.toggle(Minecraft.getInstance());
                     return Command.SINGLE_SUCCESS;
                 }))
-                .then(ClientCommandManager.literal("gui").executes(ctx -> { ctx.getSource().sendFeedback(Text.literal("Use Right Shift to open CannonLines controls.")); return Command.SINGLE_SUCCESS; }))
-                .then(ClientCommandManager.literal("reach").then(ClientCommandManager.argument("blocks", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1,500))
+                .then(ClientCommands.literal("gui").executes(ctx -> { ctx.getSource().sendFeedback(Component.literal("Use Right Shift to open CannonLines controls.")); return Command.SINGLE_SUCCESS; }))
+                .then(ClientCommands.literal("reach").then(ClientCommands.argument("blocks", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1,500))
                     .executes(ctx -> { reachBlocks = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx,"blocks");
-                        ctx.getSource().sendFeedback(Text.literal("Particle line length set to " + reachBlocks + " blocks")); return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommandManager.literal("turnoff").then(ClientCommandManager.literal("hp").executes(ctx -> { hpDisplayEnabled = false; ctx.getSource().sendFeedback(Text.literal("Block HP display: OFF")); return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommandManager.literal("turnon").then(ClientCommandManager.literal("hp").executes(ctx -> { hpDisplayEnabled = true; ctx.getSource().sendFeedback(Text.literal("Block HP display: ON")); return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommandManager.literal("guide").then(ClientCommandManager.literal("on").executes(ctx -> { placementGuideEnabled = true; ctx.getSource().sendFeedback(Text.literal("Cannon placement guide: ON")); return Command.SINGLE_SUCCESS; }))
-                    .then(ClientCommandManager.literal("off").executes(ctx -> { placementGuideEnabled = false; ctx.getSource().sendFeedback(Text.literal("Cannon placement guide: OFF")); return Command.SINGLE_SUCCESS; }))));
+                        ctx.getSource().sendFeedback(Component.literal("Particle line length set to " + reachBlocks + " blocks")); return Command.SINGLE_SUCCESS; })))
+                .then(ClientCommands.literal("turnoff").then(ClientCommands.literal("hp").executes(ctx -> { hpDisplayEnabled = false; ctx.getSource().sendFeedback(Component.literal("Block HP display: OFF")); return Command.SINGLE_SUCCESS; })))
+                .then(ClientCommands.literal("turnon").then(ClientCommands.literal("hp").executes(ctx -> { hpDisplayEnabled = true; ctx.getSource().sendFeedback(Component.literal("Block HP display: ON")); return Command.SINGLE_SUCCESS; })))
+                .then(ClientCommands.literal("guide").then(ClientCommands.literal("on").executes(ctx -> { placementGuideEnabled = true; ctx.getSource().sendFeedback(Component.literal("Cannon placement guide: ON")); return Command.SINGLE_SUCCESS; }))
+                    .then(ClientCommands.literal("off").executes(ctx -> { placementGuideEnabled = false; ctx.getSource().sendFeedback(Component.literal("Cannon placement guide: OFF")); return Command.SINGLE_SUCCESS; }))));
 
 
             // Lifesteal owns /cannon, so use a unique root for AFK control.
-            dispatcher.register(ClientCommandManager.literal("clafk").executes(ctx -> {
-                autoReconnect.toggle(MinecraftClient.getInstance());
+            dispatcher.register(ClientCommands.literal("clafk").executes(ctx -> {
+                autoReconnect.toggle(Minecraft.getInstance());
                 return Command.SINGLE_SUCCESS;
-            }).then(ClientCommandManager.literal("status").executes(ctx -> {
-                ctx.getSource().sendFeedback(Text.literal("Auto-Reconnect: " + autoReconnect.getStatus()
+            }).then(ClientCommands.literal("status").executes(ctx -> {
+                ctx.getSource().sendFeedback(Component.literal("Auto-Reconnect: " + autoReconnect.getStatus()
                     + " | Server: " + autoReconnect.getServerName()
                     + " | Attempts: " + autoReconnect.getAttempts()));
                 return Command.SINGLE_SUCCESS;
             })));
 
-            dispatcher.register(ClientCommandManager.literal("cannonparty")
-                .then(ClientCommandManager.literal("join")
-                    .then(ClientCommandManager.argument("code", StringArgumentType.word())
+            dispatcher.register(ClientCommands.literal("cannonparty")
+                .then(ClientCommands.literal("join")
+                    .then(ClientCommands.argument("code", StringArgumentType.word())
                         .executes(context -> {
-                            partyClient.join(StringArgumentType.getString(context, "code"), MinecraftClient.getInstance());
+                            partyClient.join(StringArgumentType.getString(context, "code"), Minecraft.getInstance());
                             return Command.SINGLE_SUCCESS;
                         })))
-                .then(ClientCommandManager.literal("leave").executes(context -> {
-                    partyClient.leave(MinecraftClient.getInstance());
+                .then(ClientCommands.literal("leave").executes(context -> {
+                    partyClient.leave(Minecraft.getInstance());
                     return Command.SINGLE_SUCCESS;
                 }))
-                .then(ClientCommandManager.literal("status").executes(context -> {
-                    context.getSource().sendFeedback(Text.literal("CannonLines party: " + partyClient.status()));
+                .then(ClientCommands.literal("status").executes(context -> {
+                    context.getSource().sendFeedback(Component.literal("CannonLines party: " + partyClient.status()));
                     return Command.SINGLE_SUCCESS;
                 })));
         });
@@ -184,9 +189,12 @@ public final class CannonLinesClient implements ClientModInitializer {
         return Integer.parseInt(v);
     }
 
-    private void onTick(MinecraftClient client) {
+    private void onTick(Minecraft client) {
         autoReconnect.tick(client);
-        if (client.world == null || client.player == null) {
+        while (autoReconnectMenuKey.consumeClick()) {
+            client.gui.setScreen(new AutoReconnectScreen(autoReconnect));
+        }
+        if (client.level == null || client.player == null) {
             markedPlayerId = null;
             pingPosition = null;
             pingTicksRemaining = 0;
@@ -194,89 +202,89 @@ public final class CannonLinesClient implements ClientModInitializer {
         }
 
         partyClient.tick(client);
-        while (pingKey.wasPressed()) createDistancePing(client);
-        while (markEnemyKey.wasPressed()) toggleMarkedPlayer(client);
+        while (pingKey.consumeClick()) createDistancePing(client);
+        while (markEnemyKey.consumeClick()) toggleMarkedPlayer(client);
         updateMarkedPlayer(client);
         updateDistancePing(client);
 
         if (!enabled || ++tick % SCAN_EVERY_TICKS != 0) return;
 
-        var world = client.world;
+        var world = client.level;
         var player = client.player;
-        Box searchBox = player.getBoundingBox().expand(MAX_SCAN_DISTANCE, 24.0, MAX_SCAN_DISTANCE);
+        AABB searchBox = player.getBoundingBox().inflate(MAX_SCAN_DISTANCE, 24.0, MAX_SCAN_DISTANCE);
 
-        for (Entity entity : world.getOtherEntities(player, searchBox, e -> e instanceof SlimeEntity)) {
-            SlimeEntity slime = (SlimeEntity) entity;
-            if (!slime.isAlive() || player.squaredDistanceTo(slime) > MAX_SCAN_DISTANCE * MAX_SCAN_DISTANCE) continue;
+        for (Entity entity : world.getEntities(player, searchBox, e -> e instanceof Slime)) {
+            Slime slime = (Slime) entity;
+            if (!slime.isAlive() || player.distanceToSqr(slime) > MAX_SCAN_DISTANCE * MAX_SCAN_DISTANCE) continue;
 
-            Vec3d forward = slime.getRotationVec(1.0F).normalize();
-            if (forward.lengthSquared() < 0.0001) continue;
+            Vec3 forward = slime.getViewVector(1.0F).normalize();
+            if (forward.lengthSqr() < 0.0001) continue;
 
-            double halfWidth = Math.max(0.45, slime.getWidth() * 0.5);
-            Vec3d center = new Vec3d(slime.getX(), slime.getY() + slime.getHeight() * 0.55, slime.getZ());
-            Vec3d rear = center.subtract(forward.multiply(halfWidth + 0.08));
+            double halfWidth = Math.max(0.45, slime.getBbWidth() * 0.5);
+            Vec3 center = new Vec3(slime.getX(), slime.getY() + slime.getBbHeight() * 0.55, slime.getZ());
+            Vec3 rear = center.subtract(forward.scale(halfWidth + 0.08));
 
             int sampleIndex = 0;
             for (double distance = 0.0; distance <= TRAIL_LENGTH; distance += PARTICLE_SPACING) {
                 if ((sampleIndex++ + tick / SCAN_EVERY_TICKS) % TRAIL_PARTICLE_PASSES != 0) continue;
-                Vec3d pos = rear.subtract(forward.multiply(distance));
-                client.particleManager.addParticle(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 0.0, 0.0, 0.0);
+                Vec3 pos = rear.subtract(forward.scale(distance));
+                client.particleEngine.createParticle(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 0.0, 0.0, 0.0);
             }
         }
     }
 
     public static UUID getMarkedPlayerId() { return markedPlayerId; }
 
-    private void toggleMarkedPlayer(MinecraftClient client) {
-        if (client.crosshairTarget instanceof EntityHitResult entityHit
-            && entityHit.getEntity() instanceof PlayerEntity target
+    private void toggleMarkedPlayer(Minecraft client) {
+        if (client.hitResult instanceof EntityHitResult entityHit
+            && entityHit.getEntity() instanceof Player target
             && target != client.player) {
-            if (target.getUuid().equals(markedPlayerId)) {
+            if (target.getUUID().equals(markedPlayerId)) {
                 clearMarkedPlayer(client);
-                client.player.sendMessage(Text.literal("Enemy highlight removed."), true);
+                client.player.sendOverlayMessage(Component.literal("Enemy highlight removed."));
             } else {
                 clearMarkedPlayer(client);
-                markedPlayerId = target.getUuid();
-                markedPlayerWasGlowing = target.isGlowing();
-                client.player.sendMessage(Text.literal("Marked " + target.getName().getString()), true);
+                markedPlayerId = target.getUUID();
+                markedPlayerWasGlowing = target.isCurrentlyGlowing();
+                client.player.sendOverlayMessage(Component.literal("Marked " + target.getName().getString()));
             }
         } else {
-            client.player.sendMessage(Text.literal("Look directly at a player to mark them."), true);
+            client.player.sendOverlayMessage(Component.literal("Look directly at a player to mark them."));
         }
     }
 
-    private void updateMarkedPlayer(MinecraftClient client) {
+    private void updateMarkedPlayer(Minecraft client) {
         if (markedPlayerId == null) return;
-        PlayerEntity target = client.world.getPlayerByUuid(markedPlayerId);
+        Player target = client.level.getPlayerByUUID(markedPlayerId);
         if (target == null || !target.isAlive()) {
             markedPlayerId = null;
             return;
         }
     }
 
-    private void clearMarkedPlayer(MinecraftClient client) {
+    private void clearMarkedPlayer(Minecraft client) {
         if (markedPlayerId == null) return;
-        PlayerEntity previous = client.world == null ? null : client.world.getPlayerByUuid(markedPlayerId);
+        Player previous = client.level == null ? null : client.level.getPlayerByUUID(markedPlayerId);
         // The ESP mixin only overrides the local render check; it never changes server entity state.
         markedPlayerId = null;
         markedPlayerWasGlowing = false;
     }
 
-    private void createDistancePing(MinecraftClient client) {
-        HitResult hit = client.player.raycast(PING_RAYCAST_DISTANCE, 1.0F, false);
+    private void createDistancePing(Minecraft client) {
+        HitResult hit = client.player.pick(PING_RAYCAST_DISTANCE, 1.0F, false);
         if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
-            client.player.sendMessage(Text.literal("Distance Ping: look at a block or location first."), true);
+            client.player.sendOverlayMessage(Component.literal("Distance Ping: look at a block or location first."));
             return;
         }
 
-        pingPosition = Vec3d.ofCenter(blockHit.getBlockPos());
+        pingPosition = Vec3.atCenterOf(blockHit.getBlockPos());
         pingTicksRemaining = PING_LIFETIME_TICKS;
         partyClient.sendPing(client, pingPosition);
-        double distance = Math.sqrt(client.player.squaredDistanceTo(pingPosition));
-        client.player.sendMessage(Text.literal("Ping placed • " + Math.round(distance) + " blocks away"), true);
+        double distance = Math.sqrt(client.player.distanceToSqr(pingPosition));
+        client.player.sendOverlayMessage(Component.literal("Ping placed • " + Math.round(distance) + " blocks away"));
     }
 
-    private void updateDistancePing(MinecraftClient client) {
+    private void updateDistancePing(Minecraft client) {
         if (pingPosition == null || pingTicksRemaining <= 0) {
             pingPosition = null;
             pingTicksRemaining = 0;
@@ -284,16 +292,16 @@ public final class CannonLinesClient implements ClientModInitializer {
         }
 
         pingTicksRemaining--;
-        if (client.world.getTime() % 3 == 0) {
-            client.particleManager.addParticle(ParticleTypes.HAPPY_VILLAGER, pingPosition.x, pingPosition.y + 0.15, pingPosition.z, 0.0, 0.025, 0.0);
-            client.particleManager.addParticle(ParticleTypes.END_ROD, pingPosition.x, pingPosition.y + 0.45, pingPosition.z, 0.0, 0.015, 0.0);
+        if (client.level.getGameTime() % 3 == 0) {
+            client.particleEngine.createParticle(ParticleTypes.HAPPY_VILLAGER, pingPosition.x, pingPosition.y + 0.15, pingPosition.z, 0.0, 0.025, 0.0);
+            client.particleEngine.createParticle(ParticleTypes.END_ROD, pingPosition.x, pingPosition.y + 0.45, pingPosition.z, 0.0, 0.015, 0.0);
         }
 
         if (pingTicksRemaining == 0) {
-            client.player.sendMessage(Text.literal("Distance Ping expired."), true);
-        } else if (client.world.getTime() % 10 == 0) {
-            double distance = Math.sqrt(client.player.squaredDistanceTo(pingPosition));
-            client.player.sendMessage(Text.literal("Ping • " + Math.round(distance) + " blocks"), true);
+            client.player.sendOverlayMessage(Component.literal("Distance Ping expired."));
+        } else if (client.level.getGameTime() % 10 == 0) {
+            double distance = Math.sqrt(client.player.distanceToSqr(pingPosition));
+            client.player.sendOverlayMessage(Component.literal("Ping • " + Math.round(distance) + " blocks"));
         }
     }
 }
