@@ -2,7 +2,7 @@ name: Build CannonLines 2.0 for Minecraft 26.3
 
 on:
   push:
-    branches: [mc-26.3]
+    branches: [mc-26.3, ci-check-26.3]
   pull_request:
     branches: [mc-26.3]
   workflow_dispatch:
@@ -21,13 +21,18 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.7.1'
+          gradle-version: '9.9.0'
       - name: Migrate 1.21.11 Yarn sources to official Minecraft names
         run: |
           cp migration/1.21.11/build.gradle build.gradle
           cp migration/1.21.11/gradle.properties gradle.properties
           gradle migrateMappings --mappings "net.minecraft:mappings:1.21.11" --overrideInputsIHaveABackup --no-daemon
           git checkout HEAD -- build.gradle gradle.properties
+      - name: Bundle Ping Wheel for Fabric 26.3
+        run: |
+          mkdir -p src/main/resources/META-INF/jars
+          curl -fL --retry 3 "https://github.com/LukenSkyne/Minecraft-Ping-Wheel/releases/download/v1.13.1-fabric-26.3/Ping-Wheel-1.13.1-fabric-26.3.jar" -o src/main/resources/META-INF/jars/Ping-Wheel-1.13.1-fabric-26.3.jar
+          echo "94e65139a01928a53486f7b0ecaa7141ec4482ff66b720720a33bfe2de66d073  src/main/resources/META-INF/jars/Ping-Wheel-1.13.1-fabric-26.3.jar" | sha256sum -c -
       - name: Build Minecraft 26.3 mod
         run: gradle build --no-daemon
       - uses: actions/upload-artifact@v4
