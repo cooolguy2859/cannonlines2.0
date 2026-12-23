@@ -13,6 +13,11 @@
       "dev.cannonlines.ControlCenterBridge"
     ]
   },
+  "jars": [
+    {
+      "file": "META-INF/jars/Ping-Wheel-1.13.1-fabric-26.3.jar"
+    }
+  ],
   "depends": {
     "fabricloader": ">=0.19.5",
     "minecraft": "26.3",
