@@ -21,7 +21,7 @@ jobs:
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.7.1'
+          gradle-version: '9.9.0'
       - name: Migrate 1.21.11 Yarn sources to official Minecraft names
         run: |
           cp migration/1.21.11/build.gradle build.gradle
