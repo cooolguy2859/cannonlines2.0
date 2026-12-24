@@ -11,6 +11,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.Gizmos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.cubemob.Slime;
@@ -66,6 +68,8 @@ public final class CannonLinesClient implements ClientModInitializer {
         loadEnemyNames();
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("cannonlines", "pings"),
             (graphics, delta) -> PingMarkers.render(graphics, pingPosition, partyClient));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("cannonlines", "detection"),
+            (graphics, delta) -> { if (enabled) Detection.renderPopups(graphics); });
         pingKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.cannonlines.distance_ping", InputConstants.Type.KEYBOARD, InputConstants.KEY_1, KeyMapping.Category.MISC
         ));
@@ -210,6 +214,7 @@ public final class CannonLinesClient implements ClientModInitializer {
         while (markEnemyKey.consumeClick()) toggleMarkedPlayer(client);
         updateMarkedPlayer(client);
         updateDistancePing(client);
+        renderSlimeHitboxes(client);
 
         if (!enabled || ++tick % SCAN_EVERY_TICKS != 0) return;
 
@@ -234,6 +239,15 @@ public final class CannonLinesClient implements ClientModInitializer {
                 Vec3 pos = rear.subtract(forward.scale(distance));
                 client.particleEngine.createParticle(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 0.0, 0.0, 0.0);
             }
+        }
+    }
+
+    /** Gizmos last one tick, so this runs every tick. */
+    private void renderSlimeHitboxes(Minecraft client) {
+        if (!enabled) return;
+        AABB box = client.player.getBoundingBox().inflate(MAX_SCAN_DISTANCE, 24.0, MAX_SCAN_DISTANCE);
+        for (Entity entity : client.level.getEntities(client.player, box, e -> e instanceof Slime && e.isAlive())) {
+            Gizmos.cuboid(entity.getBoundingBox(), GizmoStyle.stroke(0xFFFF2020, 2.0F)).setAlwaysOnTop();
         }
     }
 

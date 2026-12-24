@@ -28,3 +28,5 @@ reconnect after pulling the network, Right Shift menu, Ping Wheel.
 `cannonlines-source/` is the old prototype, is not part of the build and was not changed.
 
 The key 1 ping and party pings are drawn as a white diamond with the distance above it, instead of particles.
+
+Slimes show their hitbox, and small popups above the hunger bar give the distance to the nearest cannon and raid TNT.
