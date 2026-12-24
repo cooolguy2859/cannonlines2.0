@@ -1,4 +1,5 @@
 name: Build updated CannonLines 26.3
+# Re-run after refreshing the exact source archive segment.
 on:
   push:
     branches: [feature/26.3-huds-pings-memory]
