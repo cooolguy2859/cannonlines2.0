@@ -70,6 +70,54 @@ public class Smoke implements FabricClientGameTest {
         } catch (java.io.IOException e) { throw new RuntimeException(e); }
     }
 
+    static Object call(String cls, String name) {
+        try {
+            var m = Class.forName("dev.cannonlines." + cls).getDeclaredMethod(name); m.setAccessible(true);
+            return m.invoke(null);
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    static void features(ClientGameTestContext c, TestSingleplayerContext sp) {
+        c.runOnClient(mc -> mc.gui.setScreen(null));
+        for (var key : new String[] {"key.cannonlines.mark_enemy", "key.category.cannonlines.main"})
+            c.runOnClient(mc -> log("lang " + key + " = " + net.minecraft.network.chat.Component.translatable(key).getString()));
+        c.runOnClient(mc -> {
+            for (var k : mc.options.keyMappings) if (k.getName().contains("cannon")) log("keybind listed " + k.getName() + " in " + k.getCategory().id());
+        });
+        command(c, "enemy add " + c.computeOnClient(mc -> mc.getUser().getName()));
+        command(c, "enemy add Nobody_Here");
+        command(c, "enemyhud size 150");
+        command(c, "enemyhud move 40 20");
+        command(c, "alerthud size 130");
+        command(c, "cannonlines length 30");
+        command(c, "enemyhud edit");
+        c.waitTicks(10);
+        c.runOnClient(mc -> log("editor=" + (mc.gui.screen() == null ? "none" : mc.gui.screen().getClass().getSimpleName())));
+        c.takeScreenshot("editor");
+        c.runOnClient(mc -> mc.gui.setScreen(null));
+        try {
+            var file = FabricLoader.getInstance().getConfigDir().resolve("cannonlines.properties");
+            java.nio.file.Files.readAllLines(file).forEach(l -> log("saved " + l));
+        } catch (java.io.IOException e) { throw new RuntimeException(e); }
+
+        sp.getServer().runCommand("kill @e[type=minecraft:slime]");
+        c.waitTicks(60);
+        c.runOnClient(mc -> log("memory after kill=" + call("CannonMemory", "count")));
+        sp.getServer().runCommand("execute at @p run summon minecraft:slime ~ ~ ~6 {NoAI:1b,Size:1,PersistenceRequired:1b}");
+        c.waitTicks(140);
+        c.runOnClient(mc -> log("memory with cannon=" + call("CannonMemory", "count")));
+        sp.getServer().runCommand("tp @p ~2000 ~ ~");
+        c.waitTicks(200);
+        c.runOnClient(mc -> log("memory far away=" + call("CannonMemory", "count") + " slimes loaded=" + java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).filter(e -> e instanceof net.minecraft.world.entity.monster.cubemob.Slime).count()));
+        sp.getServer().runCommand("tp @p ~-2000 ~ ~");
+        c.waitTicks(200);
+        c.runOnClient(mc -> log("memory back again=" + call("CannonMemory", "count")));
+        // Remove the cannon without a death, the way a server plugin would.
+        sp.getServer().runCommand("tp @e[type=minecraft:slime] 5000 -60 5000");
+        c.waitTicks(100);
+        c.runOnClient(mc -> log("memory after removal seen=" + call("CannonMemory", "count")));
+    }
+
     @Override
     public void runTest(ClientGameTestContext c) {
         MixinEnvironment.getCurrentEnvironment().audit();
@@ -114,8 +162,7 @@ public class Smoke implements FabricClientGameTest {
                 c.waitTicks(10);
                 c.runOnClient(mc -> log("screen after command=" + mc.gui.screen()));
                 c.runOnClient(mc -> mc.gui.setScreen(null));
-                for (String s : new String[] {"CreditsPopupScreen", "DevDashboardScreen", "CannonLinesClient$CannonLinesSettingsScreen",
-                        "CannonLinesClient$EnemyHudEditorScreen", "CannonLinesClient$AlertHudEditorScreen"}) open(c, s);
+                for (String s : new String[] {"CreditsPopupScreen", "DevDashboardScreen", "CannonLinesClient$CannonLinesSettingsScreen", "HudEditorScreen"}) open(c, s);
             } else {
                 command(c, "cannonlines");
                 command(c, "cannonlines");
@@ -143,6 +190,7 @@ public class Smoke implements FabricClientGameTest {
                     log("ping screenshot " + img.getWidth() + "x" + img.getHeight() + " white=" + white + " offset x " + minX + ".." + maxX + " y " + minY + ".." + maxY);
                 } catch (java.io.IOException e) { throw new RuntimeException(e); }
             }
+            features(c, sp);
             c.waitTicks(20);
             log("world test finished");
         }
