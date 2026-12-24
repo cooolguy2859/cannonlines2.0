@@ -1,6 +1,6 @@
 # CannonLines
 
-Minecraft 26.3 • Fabric • Java 25 (port not yet compiled)
+Minecraft 26.3 • Fabric • Java 25
 
 CannonLines renders a client-side `END_ROD` particle trail behind nearby slime cannon entities. Use `/cannonlines` to toggle the trail.
 

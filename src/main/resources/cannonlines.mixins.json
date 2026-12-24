@@ -5,7 +5,8 @@
   "compatibilityLevel": "JAVA_25",
   "client": [
     "EntityGlowMixin",
-    "DisconnectedScreenAccessor"
+    "DisconnectedScreenAccessor",
+    "GameRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1
