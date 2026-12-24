@@ -1,0 +1,35 @@
+name: Build updated CannonLines 26.3
+on:
+  push:
+    branches: [feature/26.3-huds-pings-memory]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.0'
+      - name: Restore uploaded 26.3 source project
+        run: |
+          cat payload/*.txt | base64 -d > CannonLines-build-payload.tar.gz
+          tar -xzf CannonLines-build-payload.tar.gz
+      - name: Bundle and verify Ping Wheel 26.3
+        run: |
+          mkdir -p src/main/resources/META-INF/jars
+          curl -fL --retry 3 "https://github.com/LukenSkyne/Minecraft-Ping-Wheel/releases/download/v1.13.1-fabric-26.3/Ping-Wheel-1.13.1-fabric-26.3.jar" -o src/main/resources/META-INF/jars/Ping-Wheel-1.13.1-fabric-26.3.jar
+          echo "94e65139a01928a53486f7b0ecaa7141ec4482ff66b720720a33bfe2de66d073  src/main/resources/META-INF/jars/Ping-Wheel-1.13.1-fabric-26.3.jar" | sha256sum -c -
+      - name: Compile and package
+        run: gradle clean build --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cannonlines-2.0-fabric-26.3
+          path: build/libs/*.jar
+          if-no-files-found: error
