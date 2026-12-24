@@ -38,6 +38,8 @@ final class CannonMemory {
         String world;
         Vec3 position;
         Vec3 view;
+        Vec3 first;
+        boolean mobile; // a slime that wanders is not a cannon worth remembering
         double width;
         double height;
         int missing;
@@ -100,6 +102,8 @@ final class CannonMemory {
             Vec3 view = slime.getViewVector(1.0F);
             if (!slime.position().equals(cannon.position) || !view.equals(cannon.view)) changed = true;
             cannon.position = slime.position();
+            if (cannon.first == null) cannon.first = cannon.position;
+            if (cannon.first.distanceToSqr(cannon.position) > 1.0) cannon.mobile = true;
             cannon.view = view;
             cannon.width = slime.getBbWidth();
             cannon.height = slime.getBbHeight();
@@ -111,6 +115,11 @@ final class CannonMemory {
         for (Iterator<Cannon> iterator = CANNONS.iterator(); iterator.hasNext();) {
             Cannon cannon = iterator.next();
             if (!cannon.world.equals(world) || seen.contains(cannon)) continue;
+            if (cannon.mobile) {
+                iterator.remove();
+                changed = true;
+                continue;
+            }
             boolean checkable = client.player.position().distanceTo(cannon.position) <= VERIFY_RANGE
                 && client.level.getChunkSource().hasChunk((int) Math.floor(cannon.position.x) >> 4, (int) Math.floor(cannon.position.z) >> 4);
             if (!checkable) {
@@ -175,6 +184,7 @@ final class CannonMemory {
                     cannon.world = part[0];
                     cannon.position = new Vec3(Double.parseDouble(part[1]), Double.parseDouble(part[2]), Double.parseDouble(part[3]));
                     cannon.view = new Vec3(Double.parseDouble(part[4]), Double.parseDouble(part[5]), Double.parseDouble(part[6]));
+                    cannon.first = cannon.position;
                     cannon.width = Double.parseDouble(part[7]);
                     cannon.height = Double.parseDouble(part[8]);
                     CANNONS.add(cannon);
@@ -190,6 +200,7 @@ final class CannonMemory {
         changed = false;
         List<String> lines = new ArrayList<>();
         for (Cannon c : CANNONS) {
+            if (c.mobile) continue;
             lines.add(String.join("\t", c.world, "" + c.position.x, "" + c.position.y, "" + c.position.z,
                 "" + c.view.x, "" + c.view.y, "" + c.view.z, "" + c.width, "" + c.height));
         }
