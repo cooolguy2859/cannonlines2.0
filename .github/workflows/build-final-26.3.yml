@@ -17,10 +17,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.9.0'
-      - name: Restore uploaded 26.3 source project
+      - name: Verify uploaded source payload chunks
         run: |
-          cat payload/*.txt | base64 -d > CannonLines-build-payload.tar.gz
-          tar -xzf CannonLines-build-payload.tar.gz
+          set -euo pipefail
+          printf '%s  %s\n' \
+            'c31b97b88bdd83cd188016285665ca52ee68727539c1c56e7b99856eb92863c1' payload/000.txt \
+            '93a0b37bed61cc08f648829bdcd8eba7d631e707f80e9e4e78dc867725154485' payload/001.txt \
+            '3f4cb66c6a1d25615f7fb69eaac90c563162a050184ff6d9cc99f6ac91189307' payload/002.txt \
+            '86233c9e69172c8a1b5aa3936e4fa6a58fbb84e9ff3940e075cd3ce6e070d780' payload/003.txt \
+            '2042b5eef0dc906789c740581e236050f97a9f085c0f1b6a429c37d953b68dee' payload/004.txt \
+            '382f927efb316da11b81c61adc238ba17c01e3ffad645f91eb676f6ec0c710f5' payload/005.txt \
+            '311b79f3522715b582c9c4e5283f46964fc9a3e30f8bdd234847ccf37388afb3' payload/006.txt \
+            '5aee178676c2aa0d86cc645f34fa2167bcd4abe42530705b52f5bd59db71dbec' payload/007.txt \
+            '675847848a4821ca1309258f361de72cc0ad1cf83a0cb589322656b8a76e0dac' payload/008.txt \
+            '6cb55d2cae95c898758640d9e237d55f9cddd12a203f49614e0e0f8f45700464' payload/009.txt
+          cat payload/*.txt > source.b64
+          echo '0ae67c36278349a3005ea2ca096aeb9a056b4b0282a90bd201bd1e8ddac54b47  source.b64' | sha256sum -c -
+          base64 -d source.b64 > CannonLines-build-payload.tar.gz
+          gzip -t CannonLines-build-payload.tar.gz
+          tar -tzf CannonLines-build-payload.tar.gz > /dev/null
+      - name: Restore uploaded 26.3 source project
+        run: tar -xzf CannonLines-build-payload.tar.gz
       - name: Bundle and verify Ping Wheel 26.3
         run: |
           mkdir -p src/main/resources/META-INF/jars
