@@ -23,14 +23,14 @@ jobs:
           printf '%s  %s\n' \
             'c31b97b88bdd83cd188016285665ca52ee68727539c1c56e7b99856eb92863c1' payload/000.txt \
             '93a0b37bed61cc08f648829bdcd8eba7d631e707f80e9e4e78dc867725154485' payload/001.txt \
-            '3f4cb66c6a1d25615f7fb69eaac90c563162a050184ff6d9cc99f6ac91189307' payload/002.txt \
-            '86233c9e69172c8a1b5aa3936e4fa6a58fbb84e9ff3940e075cd3ce6e070d780' payload/003.txt \
-            '2042b5eef0dc906789c740581e236050f97a9f085c0f1b6a429c37d953b68dee' payload/004.txt \
-            '382f927efb316da11b81c61adc238ba17c01e3ffad645f91eb676f6ec0c710f5' payload/005.txt \
-            '311b79f3522715b582c9c4e5283f46964fc9a3e30f8bdd234847ccf37388afb3' payload/006.txt \
-            '5aee178676c2aa0d86cc645f34fa2167bcd4abe42530705b52f5bd59db71dbec' payload/007.txt \
-            '675847848a4821ca1309258f361de72cc0ad1cf83a0cb589322656b8a76e0dac' payload/008.txt \
-            '6cb55d2cae95c898758640d9e237d55f9cddd12a203f49614e0e0f8f45700464' payload/009.txt
+            '8ff83b35cd4beff9b47566dc6ce667a250f0b0d64668a4ffe18352c4c5239ae5' payload/002.txt \
+            'c1b8d33a72aba02bc65927edfbc8e5c03addecadb41fb2b6eab6e749b14abd56' payload/003.txt \
+            '267be2396b66d05d9b2a2d4239aa127789933f849ba71b61c85a6aadd8c2420e' payload/004.txt \
+            '2ef8fc2962605344972124d308af9f66b85605517276495a7cf5403d5ff66c75' payload/005.txt \
+            '7e9dd8593924a42aaf4e7d79a9a8e4e715b49a3ac56a26a540772dde6fefa6b6' payload/006.txt \
+            '7fb06457437b204ba81598d5bfe23bd96ab85d89cc184c2300ec6c3544e4aa58' payload/007.txt \
+            '2855f3b9a4814899fdfd511c223880f8eabf9919af17e1312704fb046bbab0d9' payload/008.txt \
+            'c77415e2aa876e4221160ed6d445b171088b8c411ac95b1828870cab280509b0' payload/009.txt | sha256sum -c -
           cat payload/*.txt > source.b64
           echo '0ae67c36278349a3005ea2ca096aeb9a056b4b0282a90bd201bd1e8ddac54b47  source.b64' | sha256sum -c -
           base64 -d source.b64 > CannonLines-build-payload.tar.gz
