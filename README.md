@@ -6,12 +6,12 @@ CannonLines renders a client-side `END_ROD` particle trail behind nearby slime c
 
 ## Auto-Reconnect
 
-- Run `/afk` while connected to toggle Auto-Reconnect on or off.
+- Run `/clafk` while connected to toggle Auto-Reconnect on or off.
 - When enabled, CannonLines saves the current multiplayer server and sends `/joinlifesteal`.
 - If a temporary network failure disconnects you, it retries the last server with increasing delays.
 - After reconnecting, it waits briefly and sends `/joinlifesteal` again.
 - Press **Right Shift** to open the Auto-Reconnect menu. Use the button to enable or disable it.
-- Check the current state with `/afk status`.
+- Check the current state with `/clafk status`.
 - Retries are limited to recognizable network errors. Server-initiated kicks, AFK removals, bans, and other policy disconnects are not automatically retried.
 - The feature does not simulate movement or input to avoid server AFK checks.
 
