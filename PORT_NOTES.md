@@ -30,3 +30,6 @@ reconnect after pulling the network, Right Shift menu, Ping Wheel.
 The key 1 ping and party pings are drawn as a white diamond with the distance above it, instead of particles.
 
 Slimes show their hitbox, and small popups above the hunger bar give the distance to the nearest cannon and raid TNT.
+
+## Commands and HUD
+`/enemy add|remove|list`, `/enemyhud` and `/alerthud` (`on|off|edit|reset|size <50-300>|move <x%> <y%>`), `/cannonlines on|off|length <1-500>|flip|clear|status`. Both panels are dragged and scrolled to resize in the editor, and are saved. Cannon lines are remembered until the cannon is seen to be gone. Keys are listed under CannonLines in Key Binds.

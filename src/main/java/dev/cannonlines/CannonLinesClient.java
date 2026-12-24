@@ -26,27 +26,15 @@ import net.minecraft.world.phys.Vec3;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.UUID;
-import java.util.Set;
-import java.util.HashSet;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.io.IOException;
 import net.fabricmc.api.ClientModInitializer;
 
 public final class CannonLinesClient implements ClientModInitializer {
     private boolean enabled = true;
+    private static final int DEFAULT_LINE_LENGTH = 64;
+    private static final int LINE_DIRECTION = -1; // out of the back of the slime
     private boolean hpDisplayEnabled = true;
     private boolean placementGuideEnabled = true;
-    private boolean enemyHudEnabled = true;
-    private int reachBlocks = 5;
-    private final Set<String> enemyNames = new HashSet<>();
-    private Path enemyFile;
-    private int tick = 0;
 
-    private static final double TRAIL_LENGTH = 64.0;
-    private static final double PARTICLE_SPACING = 0.35;
-    private static final int SCAN_EVERY_TICKS = 2;
-    private static final int TRAIL_PARTICLE_PASSES = 4;
     private static final double MAX_SCAN_DISTANCE = 48.0;
 
     private static final int PING_LIFETIME_TICKS = 200;
@@ -64,21 +52,19 @@ public final class CannonLinesClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        enemyFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("cannonlines-enemies.txt");
-        loadEnemyNames();
+        enabled = Settings.bool("lines.on", true);
+        Hud.register(() -> true, java.util.List::of);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("cannonlines", "pings"),
             (graphics, delta) -> PingMarkers.render(graphics, pingPosition, partyClient));
-        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("cannonlines", "detection"),
-            (graphics, delta) -> { if (enabled) Detection.renderPopups(graphics); });
         pingKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.cannonlines.distance_ping", InputConstants.Type.KEYBOARD, InputConstants.KEY_1, KeyMapping.Category.MISC
+            "key.cannonlines.distance_ping", InputConstants.Type.KEYBOARD, InputConstants.KEY_1, Hud.KEY_CATEGORY
         ));
         markEnemyKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.cannonlines.mark_enemy", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, KeyMapping.Category.MISC
+            "key.cannonlines.mark_enemy", InputConstants.Type.KEYBOARD, InputConstants.KEY_J, Hud.KEY_CATEGORY
         ));
 
         autoReconnectMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.cannonlines.auto_reconnect_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, KeyMapping.Category.MISC
+            "key.cannonlines.auto_reconnect_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_RSHIFT, Hud.KEY_CATEGORY
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
@@ -93,29 +79,7 @@ public final class CannonLinesClient implements ClientModInitializer {
             return true;
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(ClientCommands.literal("cannonlines").executes(context -> {
-                enabled = !enabled;
-                context.getSource().sendFeedback(Component.literal("CannonLines: " + (enabled ? "ON" : "OFF")));
-                return Command.SINGLE_SUCCESS;
-            }));
-
-            dispatcher.register(ClientCommands.literal("enemy")
-                .then(ClientCommands.literal("add").then(ClientCommands.argument("player", StringArgumentType.word())
-                    .executes(ctx -> { String name = StringArgumentType.getString(ctx, "player");
-                        if (enemyNames.add(name.toLowerCase(java.util.Locale.ROOT))) { saveEnemyNames(); ctx.getSource().sendFeedback(Component.literal("Added " + name + " to your enemy list.")); }
-                        else ctx.getSource().sendFeedback(Component.literal(name + " is already on your enemy list."));
-                        return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommands.literal("remove").then(ClientCommands.argument("player", StringArgumentType.word())
-                    .executes(ctx -> { String name = StringArgumentType.getString(ctx, "player");
-                        if (enemyNames.remove(name.toLowerCase(java.util.Locale.ROOT))) { saveEnemyNames(); ctx.getSource().sendFeedback(Component.literal("Removed " + name + " from your enemy list.")); }
-                        else ctx.getSource().sendFeedback(Component.literal(name + " wasn't on your enemy list."));
-                        return Command.SINGLE_SUCCESS; })))
-                .then(ClientCommands.literal("list").executes(ctx -> {
-                    ctx.getSource().sendFeedback(Component.literal(enemyNames.isEmpty() ? "Your enemy list is empty. Use /enemy add <player>." : "Enemies: " + String.join(", ", enemyNames)));
-                    return Command.SINGLE_SUCCESS; })));
-            dispatcher.register(ClientCommands.literal("enemyhud")
-                .then(ClientCommands.literal("on").executes(ctx -> { enemyHudEnabled = true; ctx.getSource().sendFeedback(Component.literal("Enemy list HUD: ON")); return Command.SINGLE_SUCCESS; }))
-                .then(ClientCommands.literal("off").executes(ctx -> { enemyHudEnabled = false; ctx.getSource().sendFeedback(Component.literal("Enemy list HUD: OFF")); return Command.SINGLE_SUCCESS; })));
+            HudCommands.register(dispatcher, () -> enabled, on -> enabled = on, DEFAULT_LINE_LENGTH);
             dispatcher.register(ClientCommands.literal("nether")
                 .then(ClientCommands.argument("x", StringArgumentType.word()).then(ClientCommands.argument("z", StringArgumentType.word())
                     .executes(ctx -> { int x = parseCoordinate(StringArgumentType.getString(ctx,"x")); int z = parseCoordinate(StringArgumentType.getString(ctx,"z"));
@@ -135,8 +99,8 @@ public final class CannonLinesClient implements ClientModInitializer {
                 }))
                 .then(ClientCommands.literal("gui").executes(ctx -> { ctx.getSource().sendFeedback(Component.literal("Use Right Shift to open CannonLines controls.")); return Command.SINGLE_SUCCESS; }))
                 .then(ClientCommands.literal("reach").then(ClientCommands.argument("blocks", com.mojang.brigadier.arguments.IntegerArgumentType.integer(1,500))
-                    .executes(ctx -> { reachBlocks = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx,"blocks");
-                        ctx.getSource().sendFeedback(Component.literal("Particle line length set to " + reachBlocks + " blocks")); return Command.SINGLE_SUCCESS; })))
+                    .executes(ctx -> { int length = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(ctx,"blocks"); Settings.set("lines.length", length);
+                        ctx.getSource().sendFeedback(Component.literal("Particle line length set to " + length + " blocks")); return Command.SINGLE_SUCCESS; })))
                 .then(ClientCommands.literal("turnoff").then(ClientCommands.literal("hp").executes(ctx -> { hpDisplayEnabled = false; ctx.getSource().sendFeedback(Component.literal("Block HP display: OFF")); return Command.SINGLE_SUCCESS; })))
                 .then(ClientCommands.literal("turnon").then(ClientCommands.literal("hp").executes(ctx -> { hpDisplayEnabled = true; ctx.getSource().sendFeedback(Component.literal("Block HP display: ON")); return Command.SINGLE_SUCCESS; })))
                 .then(ClientCommands.literal("guide").then(ClientCommands.literal("on").executes(ctx -> { placementGuideEnabled = true; ctx.getSource().sendFeedback(Component.literal("Cannon placement guide: ON")); return Command.SINGLE_SUCCESS; }))
@@ -173,24 +137,6 @@ public final class CannonLinesClient implements ClientModInitializer {
     }
 
 
-    private void loadEnemyNames() {
-        try {
-            if (Files.exists(enemyFile)) {
-                for (String line : Files.readAllLines(enemyFile)) {
-                    String name = line.trim();
-                    if (!name.isEmpty()) enemyNames.add(name.toLowerCase(java.util.Locale.ROOT));
-                }
-            }
-        } catch (IOException e) { System.err.println("[CannonLines] Could not load enemy list: " + e.getMessage()); }
-    }
-
-    private void saveEnemyNames() {
-        try {
-            Files.createDirectories(enemyFile.getParent());
-            Files.write(enemyFile, enemyNames);
-        } catch (IOException e) { System.err.println("[CannonLines] Could not save enemy list: " + e.getMessage()); }
-    }
-
     private static int parseCoordinate(String value) {
         String v = value.trim().toLowerCase(java.util.Locale.ROOT);
         if (v.endsWith("k")) return (int)Math.round(Double.parseDouble(v.substring(0,v.length()-1)) * 1000.0);
@@ -199,6 +145,7 @@ public final class CannonLinesClient implements ClientModInitializer {
 
     private void onTick(Minecraft client) {
         autoReconnect.tick(client);
+        Hud.tick(client);
         while (autoReconnectMenuKey.consumeClick()) {
             client.gui.setScreen(new AutoReconnectScreen(autoReconnect));
         }
@@ -216,30 +163,7 @@ public final class CannonLinesClient implements ClientModInitializer {
         updateDistancePing(client);
         renderSlimeHitboxes(client);
 
-        if (!enabled || ++tick % SCAN_EVERY_TICKS != 0) return;
-
-        var world = client.level;
-        var player = client.player;
-        AABB searchBox = player.getBoundingBox().inflate(MAX_SCAN_DISTANCE, 24.0, MAX_SCAN_DISTANCE);
-
-        for (Entity entity : world.getEntities(player, searchBox, e -> e instanceof Slime)) {
-            Slime slime = (Slime) entity;
-            if (!slime.isAlive() || player.distanceToSqr(slime) > MAX_SCAN_DISTANCE * MAX_SCAN_DISTANCE) continue;
-
-            Vec3 forward = slime.getViewVector(1.0F).normalize();
-            if (forward.lengthSqr() < 0.0001) continue;
-
-            double halfWidth = Math.max(0.45, slime.getBbWidth() * 0.5);
-            Vec3 center = new Vec3(slime.getX(), slime.getY() + slime.getBbHeight() * 0.55, slime.getZ());
-            Vec3 rear = center.subtract(forward.scale(halfWidth + 0.08));
-
-            int sampleIndex = 0;
-            for (double distance = 0.0; distance <= TRAIL_LENGTH; distance += PARTICLE_SPACING) {
-                if ((sampleIndex++ + tick / SCAN_EVERY_TICKS) % TRAIL_PARTICLE_PASSES != 0) continue;
-                Vec3 pos = rear.subtract(forward.scale(distance));
-                client.particleEngine.createParticle(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 0.0, 0.0, 0.0);
-            }
-        }
+        CannonMemory.tick(client, enabled, (int) Settings.number("lines.length", DEFAULT_LINE_LENGTH), LINE_DIRECTION);
     }
 
     /** Gizmos last one tick, so this runs every tick. */
