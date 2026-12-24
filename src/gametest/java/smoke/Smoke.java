@@ -109,13 +109,13 @@ public class Smoke implements FabricClientGameTest {
         sp.getServer().runCommand("execute at @p run summon minecraft:slime ~ ~ ~6 {NoAI:1b,Size:1,PersistenceRequired:1b}");
         c.waitTicks(140);
         c.runOnClient(mc -> log("memory with cannon=" + call("CannonMemory", "count")));
-        sp.getServer().runCommand("tp @p ~2000 ~ ~");
+        sp.getServer().runCommand("execute at @p run tp @p ~2000 ~ ~");
         c.waitTicks(200);
         c.runOnClient(mc -> log("memory far away=" + call("CannonMemory", "count") + " slimes loaded=" + java.util.stream.StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).filter(e -> e instanceof net.minecraft.world.entity.monster.cubemob.Slime).count()));
-        sp.getServer().runCommand("tp @p ~-2000 ~ ~");
+        sp.getServer().runCommand("execute at @p run tp @p ~-2000 ~ ~");
         c.waitTicks(200);
         c.runOnClient(mc -> log("memory back again=" + call("CannonMemory", "count")));
-        sp.getServer().runCommand("kill @e[type=minecraft:slime,distance=..50]");
+        sp.getServer().runCommand("execute at @p run kill @e[type=minecraft:slime,distance=..50]");
         c.waitTicks(60);
         c.runOnClient(mc -> log("memory after death=" + call("CannonMemory", "count")));
         sp.getServer().runCommand("execute at @p run summon minecraft:slime ~ ~ ~6 {NoAI:1b,Size:1,PersistenceRequired:1b}");
