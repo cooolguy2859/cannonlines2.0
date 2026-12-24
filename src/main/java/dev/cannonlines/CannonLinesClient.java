@@ -6,7 +6,9 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -62,6 +64,8 @@ public final class CannonLinesClient implements ClientModInitializer {
     public void onInitializeClient() {
         enemyFile = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("cannonlines-enemies.txt");
         loadEnemyNames();
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("cannonlines", "pings"),
+            (graphics, delta) -> PingMarkers.render(graphics, pingPosition, partyClient));
         pingKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
             "key.cannonlines.distance_ping", InputConstants.Type.KEYBOARD, InputConstants.KEY_1, KeyMapping.Category.MISC
         ));
@@ -277,11 +281,9 @@ public final class CannonLinesClient implements ClientModInitializer {
             return;
         }
 
-        pingPosition = Vec3.atCenterOf(blockHit.getBlockPos());
+        pingPosition = blockHit.getLocation();
         pingTicksRemaining = PING_LIFETIME_TICKS;
         partyClient.sendPing(client, pingPosition);
-        double distance = Math.sqrt(client.player.distanceToSqr(pingPosition));
-        client.player.sendOverlayMessage(Component.literal("Ping placed • " + Math.round(distance) + " blocks away"));
     }
 
     private void updateDistancePing(Minecraft client) {
@@ -291,17 +293,6 @@ public final class CannonLinesClient implements ClientModInitializer {
             return;
         }
 
-        pingTicksRemaining--;
-        if (client.level.getGameTime() % 3 == 0) {
-            client.particleEngine.createParticle(ParticleTypes.HAPPY_VILLAGER, pingPosition.x, pingPosition.y + 0.15, pingPosition.z, 0.0, 0.025, 0.0);
-            client.particleEngine.createParticle(ParticleTypes.END_ROD, pingPosition.x, pingPosition.y + 0.45, pingPosition.z, 0.0, 0.015, 0.0);
-        }
-
-        if (pingTicksRemaining == 0) {
-            client.player.sendOverlayMessage(Component.literal("Distance Ping expired."));
-        } else if (client.level.getGameTime() % 10 == 0) {
-            double distance = Math.sqrt(client.player.distanceToSqr(pingPosition));
-            client.player.sendOverlayMessage(Component.literal("Ping • " + Math.round(distance) + " blocks"));
-        }
+        if (--pingTicksRemaining == 0) pingPosition = null;
     }
 }

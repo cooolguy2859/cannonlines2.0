@@ -1,7 +1,6 @@
 package dev.cannonlines;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
@@ -19,6 +18,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -98,6 +99,12 @@ final class PartyClient {
             ticksSincePoll = 0;
             poll(client);
         }
+    }
+
+    /** Other members' unexpired pings in the current dimension. */
+    List<Vec3> visiblePings(Minecraft client) {
+        List<Vec3> visible = new ArrayList<>();
+        if (partyCode == null || client.player == null || client.level == null) return visible;
         long now = System.currentTimeMillis();
         String dimension = client.level.dimension().identifier().toString();
         for (SharedPing ping : pings.values()) {
@@ -106,11 +113,9 @@ final class PartyClient {
                 continue;
             }
             if (!ping.dimension.equals(dimension) || ping.player.equalsIgnoreCase(client.player.getName().getString())) continue;
-            if (client.level.getGameTime() % 3 == 0) {
-                client.particleEngine.createParticle(ParticleTypes.HAPPY_VILLAGER, ping.x, ping.y + 0.15, ping.z, 0.0, 0.025, 0.0);
-                client.particleEngine.createParticle(ParticleTypes.END_ROD, ping.x, ping.y + 0.45, ping.z, 0.0, 0.015, 0.0);
-            }
+            visible.add(new Vec3(ping.x, ping.y, ping.z));
         }
+        return visible;
     }
 
     private void poll(Minecraft client) {

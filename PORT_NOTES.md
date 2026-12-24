@@ -26,3 +26,5 @@ Slime trail, J highlight, key 1 ping, party join/ping with two players, /clafk,
 reconnect after pulling the network, Right Shift menu, Ping Wheel.
 
 `cannonlines-source/` is the old prototype, is not part of the build and was not changed.
+
+The key 1 ping and party pings are drawn as a white diamond with the distance above it, instead of particles.
