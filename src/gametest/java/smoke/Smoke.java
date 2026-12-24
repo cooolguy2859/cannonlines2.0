@@ -100,9 +100,12 @@ public class Smoke implements FabricClientGameTest {
             java.nio.file.Files.readAllLines(file).forEach(l -> log("saved " + l));
         } catch (java.io.IOException e) { throw new RuntimeException(e); }
 
-        sp.getServer().runCommand("kill @e[type=minecraft:slime]");
-        c.waitTicks(60);
-        c.runOnClient(mc -> log("memory after kill=" + call("CannonMemory", "count")));
+        sp.getServer().runCommand("gamerule spawn_mobs false");
+        sp.getServer().runCommand("tp @e[type=minecraft:slime] 9000 -60 9000");
+        c.waitTicks(100);
+        c.runOnClient(mc -> call("CannonMemory", "clear"));
+        c.waitTicks(5);
+        c.runOnClient(mc -> log("memory empty=" + call("CannonMemory", "count")));
         sp.getServer().runCommand("execute at @p run summon minecraft:slime ~ ~ ~6 {NoAI:1b,Size:1,PersistenceRequired:1b}");
         c.waitTicks(140);
         c.runOnClient(mc -> log("memory with cannon=" + call("CannonMemory", "count")));
@@ -112,6 +115,11 @@ public class Smoke implements FabricClientGameTest {
         sp.getServer().runCommand("tp @p ~-2000 ~ ~");
         c.waitTicks(200);
         c.runOnClient(mc -> log("memory back again=" + call("CannonMemory", "count")));
+        sp.getServer().runCommand("kill @e[type=minecraft:slime,distance=..50]");
+        c.waitTicks(60);
+        c.runOnClient(mc -> log("memory after death=" + call("CannonMemory", "count")));
+        sp.getServer().runCommand("execute at @p run summon minecraft:slime ~ ~ ~6 {NoAI:1b,Size:1,PersistenceRequired:1b}");
+        c.waitTicks(40);
         // Remove the cannon without a death, the way a server plugin would.
         sp.getServer().runCommand("tp @e[type=minecraft:slime] 5000 -60 5000");
         c.waitTicks(100);
